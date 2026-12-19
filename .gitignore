@@ -1,0 +1,29 @@
+# Python
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.coverage
+htmlcov/
+
+# Virtual environment
+venv/
+.venv/
+
+# Secrets - never commit
+.env
+
+# Data and runtime output (Chinook SQL is downloaded at startup, never committed)
+data/
+*.db
+*.sqlite
+*.sql
+logs/
+
+# Office lock files
+~$*
+
+# Editors / OS
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
