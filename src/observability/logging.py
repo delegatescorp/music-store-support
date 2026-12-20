@@ -28,6 +28,9 @@ class JsonFormatter(logging.Formatter):
         return json.dumps(mask(entry), ensure_ascii=False, default=str)
 
 
+NOISY_LOGGERS = ("httpx", "httpx2", "httpcore", "openai", "urllib3", "gradio")
+
+
 def setup_logging(level: str = "INFO", log_dir: Path | None = None) -> None:
     """Configure the root logger once. Call from the app entry point, not from libraries."""
     global _CONFIGURED
@@ -46,4 +49,7 @@ def setup_logging(level: str = "INFO", log_dir: Path | None = None) -> None:
         )
         file_handler.setFormatter(formatter)
         root.addHandler(file_handler)
+    # Third-party HTTP clients log every request at INFO; keep only their warnings.
+    for noisy in NOISY_LOGGERS:
+        logging.getLogger(noisy).setLevel(logging.WARNING)
     _CONFIGURED = True

@@ -5,26 +5,10 @@ import uuid
 from langchain_core.messages import HumanMessage, ToolMessage
 from langgraph.store.memory import InMemoryStore
 
-from src.agents.supervisor import build_supervisor
-from src.graph.builder import build_graph
 from src.graph.runner import send_message
 from src.graph.verification import ASK_FOR_IDENTIFIER, TOO_MANY_ATTEMPTS, regex_identifier_extractor
 from src.memory import load_profile
-from tests.fakes import call, say, scripted
-
-
-def love_extractor(texts):
-    """Stands in for the memory model: 'I love X' is a preference, anything ending in '?' is not."""
-    return [t.split("love ", 1)[1].rstrip(".!") for t in texts if "love " in t and not t.strip().endswith("?")]
-
-
-def make_graph(supervisor_replies=(), music_replies=(), invoice_replies=(), store=None, **kwargs):
-    supervisor = build_supervisor(
-        scripted(*supervisor_replies), scripted(*music_replies), scripted(*invoice_replies)
-    ).compile(name="supervisor")
-    kwargs.setdefault("identifier_extractor", regex_identifier_extractor)
-    kwargs.setdefault("preference_extractor", love_extractor)
-    return build_graph(supervisor=supervisor, store=store if store is not None else InMemoryStore(), **kwargs)
+from tests.fakes import call, make_graph, say, scripted
 
 
 def thread():
