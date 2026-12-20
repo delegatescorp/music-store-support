@@ -35,4 +35,20 @@ Each change came from running the real model (`scripts/eval_routing.py`, `script
 | 2026-12-20 | UI check | Gradio's built-in clear icon emptied the screen but kept the conversation | Clear icon now starts a new conversation, the same as the button |
 | 2026-12-20 | UI check | Gradio sent usage analytics to a third party on start | `analytics_enabled=False` |
 
+## Extension: model fallback, tracing and step log (2026-12-20)
+
+Where the build differs from section 10 of the delivery plan, and why.
+
+| Plan | Built | Reason |
+|---|---|---|
+| A wrapper chat model or tools bound first | `ResilientChatModel`, a chat model with `bind_tools()` | LangGraph and langgraph-supervisor call `bind_tools()` themselves, which LangChain's fallback chain lacks |
+| `temperature` for both providers | Claude gets `effort=low` instead | `claude-sonnet-5-5` rejects a temperature |
+| Structured output through tool calling | `json_schema` for both providers | `claude-sonnet-5-5` rejects a forced tool choice |
+| `LLM_MAX_TOKENS=1024` | `4096` | Claude's thinking counts towards the limit, so 1024 could cut off answers |
+| One leading system message | Also drops Claude's thinking blocks, and adds a short user turn for Claude when the history ends with an assistant message | Agents share one history under different prompts. After verification the last message is ours, which Claude rejects |
+| `hide_inputs` / `hide_outputs` = mask | LangSmith `anonymizer` = mask | It also covers error text and metadata |
+| Tracing switched on by LangChain's environment variables | The variables are read, then automatic tracing is turned off | LangChain's own tracer would send unmasked data |
+| `src/app_service.py` `run_support_query()` | `send_message()` in `src/graph/runner.py` | It was already the single entry point for the UI and the evals |
+| `cost_usd` in the log | Left out | It needs a price table that goes out of date. LangSmith estimates cost |
+
 Reports: [e2e_report.md](e2e_report.md) (scenarios E1-E20, three runs) and [routing_report.md](routing_report.md).

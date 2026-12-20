@@ -13,6 +13,7 @@ from langgraph.store.memory import InMemoryStore
 
 from src.config import Settings, get_settings
 from src.memory.schemas import UserProfile, merge_preferences
+from src.observability.tracing import traced
 
 log = logging.getLogger(__name__)
 
@@ -42,6 +43,7 @@ def build_store(settings: Settings | None = None) -> BaseStore:
     raise ValueError(f"MEMORY_BACKEND must be 'sqlite' or 'memory', not {settings.memory_backend!r}")
 
 
+@traced("memory.get_profile", inputs=lambda i: {"customer_id": i.get("customer_id")})
 def load_profile(store: BaseStore, customer_id: int) -> UserProfile:
     item = store.get(namespace(customer_id), PROFILE_KEY)
     if item is None:
@@ -49,6 +51,7 @@ def load_profile(store: BaseStore, customer_id: int) -> UserProfile:
     return UserProfile.model_validate({**item.value, "customer_id": customer_id})
 
 
+@traced("memory.merge_and_save", inputs=lambda i: {k: i.get(k) for k in ("customer_id", "new")})
 def add_preferences(store: BaseStore, customer_id: int, new: list[str]) -> tuple[UserProfile, list[str]]:
     """Merge new preferences into the saved profile. Returns (profile, the entries actually added).
 

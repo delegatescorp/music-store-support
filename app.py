@@ -9,6 +9,7 @@ from src.db import health_check
 from src.graph.builder import build_graph
 from src.llm.factory import MissingAPIKeyError
 from src.observability.logging import setup_logging
+from src.observability.tracing import get_tracing_client
 from src.ui import build_ui
 
 log = logging.getLogger("app")
@@ -30,6 +31,9 @@ def main() -> int:
     except MissingAPIKeyError as exc:
         print(exc)
         return 1
+
+    if get_tracing_client():  # checks LangSmith once, at startup, and warns if it can't be used
+        log.info("tracing is on", extra={"fields": {"project": settings.langsmith_project}})
 
     demo = build_ui(graph)
     # Several customers can chat at once; each tab is its own thread, so their turns never mix.

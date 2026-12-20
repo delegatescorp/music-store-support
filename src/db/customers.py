@@ -5,6 +5,7 @@ import re
 from typing import Any
 
 from src.db.utils import normalize_phone, run_query, validate_positive_int
+from src.observability.tracing import traced
 
 _BY_ID = """
     SELECT CustomerId AS customer_id, FirstName AS first_name, LastName AS last_name
@@ -59,6 +60,7 @@ def guess_identifier_kind(identifier: str) -> str:
     return "unknown"
 
 
+@traced("db.lookup_customer", "tool")
 def lookup_customer(identifier: str, kind: str | None = None) -> dict[str, Any] | None:
     """Find a customer by ID, email or phone. Returns None when not found or ambiguous."""
     kind = kind or guess_identifier_kind(identifier)

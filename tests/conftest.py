@@ -1,5 +1,9 @@
 """Shared fixtures. The Chinook SQL file is downloaded once into DATA_DIR and reused offline."""
 import json
+import os
+
+# Set before anything reads .env, so a developer's own settings can't send test traces to LangSmith.
+os.environ["LANGSMITH_TRACING"] = "false"
 
 import pytest
 

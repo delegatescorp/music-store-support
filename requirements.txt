@@ -5,6 +5,8 @@ langgraph-checkpoint-sqlite>=3.2.0
 langchain>=1.7.0
 langchain-core>=1.9.5
 langchain-openai>=1.8.11
+langchain-anthropic>=1.9.1
+langsmith>=0.18.0
 SQLAlchemy>=2.1.10
 pydantic>=2.14.4
 gradio>=6.34.0
@@ -13,5 +15,3 @@ requests>=2.34.2
 
 # Testing
 pytest>=9.2.0
-
-# Optional extension (install later): langsmith, langchain-anthropic

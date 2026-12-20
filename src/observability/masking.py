@@ -13,6 +13,7 @@ _EMAIL = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 _API_KEY = re.compile(r"\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{16,}|lsv2_[A-Za-z0-9_]{16,})")
 _CARD = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}\d(?!\d)")
 _PHONE = re.compile(r"(?<![\w])\+?\(?\d[\d\s().-]{5,}\d(?![\w])")
+_UUID = re.compile(r"\b[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}\b", re.I)
 _DATETIME = re.compile(r"\d{4}-\d{2}-\d{2}(?:[ T]\d{2}:\d{2}(?::\d{2})?)?")
 
 
@@ -29,6 +30,15 @@ def _luhn_ok(digits: str) -> bool:
 
 
 def mask_text(text: str) -> str:
+    """Mask everything except UUIDs, whose digit groups can look like phone numbers (run and thread IDs)."""
+    parts, last = [], 0
+    for m in _UUID.finditer(text):
+        parts += [_mask_segment(text[last:m.start()]), m.group()]
+        last = m.end()
+    return "".join([*parts, _mask_segment(text[last:])])
+
+
+def _mask_segment(text: str) -> str:
     text = _API_KEY.sub("[SECRET]", text)
     text = _EMAIL.sub("[EMAIL]", text)
 

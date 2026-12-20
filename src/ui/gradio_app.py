@@ -75,7 +75,7 @@ def make_handlers(graph):
             yield [*chat, {"role": "assistant", "content": ERROR_REPLY}], "", ERROR, gr.update(interactive=True)
             return
         replies = [{"role": "assistant", "content": reply} for reply in turn.replies]
-        log.info("turn done", extra={"fields": {"thread_id": thread_id, "agents": turn.agents,
+        log.info("turn done", extra={"fields": {"thread_id": thread_id, "trace_id": turn.trace_id, "agents": turn.agents,
                                                 "waiting": turn.waiting_for_input}})
         yield [*chat, *replies], "", status_for(turn), gr.update(interactive=True)
 

@@ -93,7 +93,25 @@ All settings come from environment variables, which can also be placed in `.env`
 | `GRADIO_SERVER_NAME` | `127.0.0.1` | Interface to listen on (`0.0.0.0` in Docker) |
 | `GRADIO_SERVER_PORT` | `7860` | Port |
 
-The `ANTHROPIC_*`, `LLM_PRIMARY` and `LLM_MAX_RETRIES` variables in `.env.example` are for an optional extension (Claude fallback) that is not built yet. The app ignores them for now.
+**Optional: model fallback and tracing**
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | empty | Turns on the Claude fallback |
+| `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Fallback model |
+| `ANTHROPIC_EFFORT` | `low` | How much Claude thinks: `low`, `medium` or `high`. Empty for models without effort levels |
+| `LLM_PRIMARY` | `openai` | Which provider goes first: `openai` or `anthropic` |
+| `LLM_MAX_RETRIES` | `2` | Retries of the primary provider before falling back |
+| `LLM_TIMEOUT_SECONDS` | `30` | Time limit for one model call |
+| `LLM_MAX_TOKENS` | `4096` | Longest reply. For Claude this includes its thinking |
+| `LOG_PAYLOAD_MAX_CHARS` | `2000` | Longest input or output in one log line |
+| `LANGSMITH_TRACING` | `false` | Sends masked traces to LangSmith |
+| `LANGSMITH_API_KEY` | empty | Required when tracing is on |
+| `LANGSMITH_PROJECT` | `music-store-support-dev` | LangSmith project |
+| `LANGSMITH_ENDPOINT` | LangSmith default | For an EU or self-hosted LangSmith |
+| `LANGSMITH_HIDE_INPUTS_PROD` | `false` | With `APP_ENV=prod`, removes all inputs from traces |
+| `APP_ENV` / `APP_VERSION` | `dev` / `1.0.0` | Labels on each trace |
+| `DEMO_FORCE_PRIMARY_FAILURE` | `false` | Demo only: makes every primary model call fail |
 
 ---
 
@@ -201,7 +219,7 @@ These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened 
 pytest tests/ -v
 ```
 
-**166 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
+**193 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -214,6 +232,8 @@ pytest tests/ -v
 | `test_graph.py` | 14 | Interrupt and resume, failed then successful verification, attempt cap, memory save, load and merge, questions not saved, recovery after an error |
 | `test_memory.py` | 10 | Set-union merge, never removing preferences, case-insensitive duplicates, per-customer scope, survives a restart |
 | `test_ui.py` | 8 | Status messages, interrupt and resume in the UI, reset, separate sessions, friendly error |
+| `test_llm_fallback.py` | 15 | Retry count, fallback only on temporary errors, a whole turn answered by the fallback, provider order, the request Claude receives |
+| `test_tracing.py` | 12 | One trace per message, **masking of everything sent to LangSmith**, unreachable LangSmith, step log fields and shared IDs |
 | `test_masking.py` | 4 | Emails, phone numbers, card numbers and API keys masked in logs |
 
 **Live checks with the real model.** These are not part of pytest, and each costs a few cents:
@@ -222,18 +242,21 @@ pytest tests/ -v
 python scripts/eval_e2e.py --runs 3 --report docs/e2e_report.md     # scenarios E1-E20 + SQL safety
 python scripts/eval_routing.py --report docs/routing_report.md      # 18 labelled routing cases
 python scripts/eval_flow.py                                         # the brief's six reviewer scenarios
+python scripts/demo_trace.py                                        # tracing and forced-fallback demo
 ```
 
-Latest results: [docs/e2e_report.md](docs/e2e_report.md) (63/63 checks over 3 consecutive runs) and [docs/routing_report.md](docs/routing_report.md) (18/18).
+Latest results: [docs/e2e_report.md](docs/e2e_report.md) (63/63 checks over 3 consecutive runs) and [docs/routing_report.md](docs/routing_report.md) (18/18). Both were run before the fallback and tracing extension was added.
 
 ---
 
 ## Logging and observability
 
 - **Structured logs:** each line is a JSON object written to the console and to `logs/agent_trace.jsonl`. The file rotates at 10 MB and keeps 5 old files. Events include verification results, tool calls (tool, status, counts), preferences saved, each finished turn (thread, agents used, waiting or not) and errors with stack traces.
+- **Step log:** the same file also gets one line per step of a turn (graph node, model call, tool call), with `trace_id`, `step_number`, `step_name`, `agent`, `provider`, `attempt`, `status`, `latency_ms`, `tokens`, a shortened `input` and `output`, and `error`. To follow one message, filter the file by its `trace_id`. `status` is `success`, `retry`, `fallback_triggered`, `waiting_for_input` or `error`.
 - **Masking:** emails, phone numbers, card numbers (Luhn-checked) and API keys are masked in every log line ([src/observability/masking.py](src/observability/masking.py)).
 - **Errors:** an error during a turn is logged, the customer sees a friendly message, and the UI status shows *Error*. The conversation recovers on the next message.
-- **LangSmith:** tracing is off by default. LangChain will send traces on its own if you set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY`, but those traces are **not masked yet**, so only turn it on with sample data. Masked tracing, one named trace per query and the Claude fallback belong to a planned extension.
+- **LangSmith (off by default):** set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY`. Each customer message becomes one trace named `support_query`, tagged with the agents and the provider that answered. Its ID is the `trace_id` in the log file. Emails, phones, card numbers and keys are masked before anything is sent; message text, names and invoice contents are still sent. If the key is missing or LangSmith can't be reached at startup, the app logs one warning and runs without tracing.
+- **Model fallback (off by default):** set `ANTHROPIC_API_KEY`. If OpenAI times out, is rate limited or returns a server error, the call is retried with increasing waits and then sent to Claude. Other errors, such as a bad request or an invalid key, are raised straight away so they get fixed. A fallback shows up as `fallback_triggered` in the log, with the original error in `fallback_reason`.
 - **Graph diagram:** `python scripts/export_graph.py` writes [docs/graph.mmd](docs/graph.mmd). Paste it into mermaid.live to view it.
 
 ---
@@ -247,13 +270,13 @@ src/
   db/                     Chinook download + in-memory SQLite, query helper, customer lookups
   tools/                  Music and invoice tool functions (JSON envelope, fuzzy matching)
   agents/                 Prompts, LangChain tool wrappers, music/invoice agents, supervisor, handoffs
-  llm/factory.py          get_llm(): the only place a chat model client is created
+  llm/                    get_llm(): the only place model clients are created; retry and Claude fallback
   graph/                  State, verification, the parent graph, and send_message() for one turn
   memory/                 Preference schema, merge rule, store, extraction prompt
-  observability/          JSON logging and masking
+  observability/          JSON logging, step log, masking, LangSmith tracing
   ui/gradio_app.py        Chat page: sessions, interrupt/resume, reset, status
-tests/                    166 offline tests (scripted fake models in tests/fakes.py)
-scripts/                  Live evaluations, Phase 1 checks, graph export
+tests/                    193 offline tests (scripted fake models in tests/fakes.py)
+scripts/                  Live evaluations, trace demo, Phase 1 checks, graph export
 docs/                     Decisions log, evaluation reports, graph diagram
 Dockerfile, .dockerignore, requirements.txt, .env.example
 ```
@@ -278,4 +301,4 @@ The full list, including every prompt change found by live testing, is in [docs/
 - **In-memory conversations.** Conversation state is kept in memory, so restarting the app ends open conversations (saved preferences stay). A multi-instance deployment would need a shared checkpointer, such as Postgres.
 - **Model variation.** Answers can vary slightly between runs. The routing and scenario evals are there to catch regressions after prompt changes.
 - **Phone matching is exact on digits.** A number typed without its country code won't match.
-- **Planned extension:** Claude fallback, masked LangSmith tracing and per-step trace logs, as described in the delivery plan.
+- **Fallback not yet run against the live Claude API.** It is covered by offline tests of the retry logic and of the request Claude would receive. Run `python scripts/demo_trace.py` with both keys set to check it live.

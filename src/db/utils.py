@@ -7,6 +7,7 @@ from typing import Any, Mapping
 from sqlalchemy import Engine, bindparam, text
 
 from src.db.loader import get_engine
+from src.observability.tracing import traced
 
 # Fixed count queries (table names can't be bound parameters, so they are spelled out).
 COUNT_QUERIES = {
@@ -23,6 +24,7 @@ COUNT_QUERIES = {
 MAX_DB_INT = 2**31 - 1
 
 
+@traced("db.run_query", "retriever", lambda i: {"sql": i.get("sql"), "params": dict(i.get("params") or {})})
 def run_query(
     sql: str,
     params: Mapping[str, Any] | None = None,
