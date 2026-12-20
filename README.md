@@ -1,0 +1,281 @@
+# Music Store Support: Multi-Agent Customer Support
+
+A chat assistant for a digital music store, built on the [Chinook](https://github.com/lerocha/chinook-database) sample database. A **supervisor agent** sends each customer message to the right **specialist agent**:
+
+- **Music Catalog agent:** songs, albums, artists and genres.
+- **Invoice agent:** the customer's own invoices, purchases, total spending and support representative.
+
+Before the assistant answers anything, the customer must verify who they are with a Customer ID, email address or phone number. It remembers the music they say they like across conversations. Every fact in an answer comes from a parameterised database query.
+
+Built with LangGraph, LangChain, OpenAI, SQLAlchemy, Pydantic and Gradio on **Python 3.12**.
+
+---
+
+## Contents
+
+1. [Quick start](#quick-start)
+2. [Run with Docker](#run-with-docker)
+3. [Configuration](#configuration)
+4. [How it works](#how-it-works)
+5. [Sample conversation](#sample-conversation)
+6. [Testing](#testing)
+7. [Logging and observability](#logging-and-observability)
+8. [Project structure](#project-structure)
+9. [Design decisions](#design-decisions)
+10. [Limitations](#limitations)
+
+---
+
+## Quick start
+
+You need **Python 3.12** (not 3.13 or later) and an OpenAI API key.
+
+**Windows (PowerShell)**
+```powershell
+git clone <this-repo-url> music-store-support
+cd music-store-support
+py -3.12 -m venv venv
+.\venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
+pip install -r requirements.txt
+copy .env.example .env               # then open .env and set OPENAI_API_KEY
+python app.py
+```
+
+**macOS / Linux**
+```bash
+git clone <this-repo-url> music-store-support
+cd music-store-support
+python3.12 -m venv venv
+source venv/bin/activate
+pip install -r requirements.txt
+cp .env.example .env                 # then edit .env and set OPENAI_API_KEY
+python app.py
+```
+
+Open **http://127.0.0.1:7860**. On first start the app downloads the Chinook SQL file (about 1.5 MB) into `data/`. Later starts use the cached copy.
+
+Try these in order: *"Hi, I'd like to see my invoices."* → *"My customer ID is 5"* → *"What rock albums do you have?"* → *"I really love jazz and AC/DC."* → **New conversation** → *"5"* → *"Recommend something I'd like."*
+
+---
+
+## Run with Docker
+
+```bash
+docker build -t music-store-support .
+docker run --rm -p 7860:7860 --env-file .env -v music-store-data:/app/data music-store-support
+```
+
+Then open **http://localhost:7860**.
+
+- `--env-file .env` passes your API key in at run time. The key is never copied into the image, because `.dockerignore` excludes `.env`.
+- `-v music-store-data:/app/data` keeps the Chinook cache and saved preferences between container restarts.
+- The image runs as a non-root user, listens on `0.0.0.0:7860`, and has a health check on the web page.
+
+---
+
+## Configuration
+
+All settings come from environment variables, which can also be placed in `.env`. Only `OPENAI_API_KEY` is required. See [.env.example](.env.example) for the full template.
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `OPENAI_API_KEY` | none (**required**) | API key for the chat model |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model name |
+| `OPENAI_TEMPERATURE` | `0` | Sampling temperature (0 = most repeatable) |
+| `OPENAI_BASE_URL` | empty | Any OpenAI-compatible endpoint; empty means api.openai.com |
+| `CHINOOK_SQL_URL` | raw GitHub URL | Where to download the Chinook SQL file |
+| `DATA_DIR` | `data` | Folder for the cached SQL file |
+| `MEMORY_BACKEND` | `sqlite` | `sqlite` keeps preferences across restarts; `memory` loses them when the app stops |
+| `MEMORY_DB_PATH` | `data/memory.sqlite` | Preference file when `MEMORY_BACKEND=sqlite` |
+| `VERIFY_MAX_ATTEMPTS` | `0` | Failed verification attempts before suggesting human support (0 = unlimited) |
+| `LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `LOG_DIR` | `logs` | Folder for `agent_trace.jsonl` |
+| `GRADIO_SERVER_NAME` | `127.0.0.1` | Interface to listen on (`0.0.0.0` in Docker) |
+| `GRADIO_SERVER_PORT` | `7860` | Port |
+
+The `ANTHROPIC_*`, `LLM_PRIMARY` and `LLM_MAX_RETRIES` variables in `.env.example` are for an optional extension (Claude fallback) that is not built yet. The app ignores them for now.
+
+---
+
+## How it works
+
+### The graph
+
+Each customer message runs once through this LangGraph graph. It ends either at **END** (a reply is shown) or at an **interrupt** (the assistant is waiting for the customer to verify).
+
+```mermaid
+flowchart TD
+    START([Customer message]) --> V[verify_info]
+    V -- "no identifier, or not found" --> H[["human_input<br/>interrupt(): wait for reply"]]
+    H --> V
+    V -- "too many failed attempts<br/>(if VERIFY_MAX_ATTEMPTS set)" --> END([END])
+    V -- "verified (or already verified)" --> L[load_memory]
+    L --> S
+    subgraph S [supervisor]
+        SUP{Supervisor} -- music --> M[Music Catalog agent<br/>5 catalog tools]
+        SUP -- account --> I[Invoice agent<br/>5 invoice tools]
+        M --> SUP
+        I --> SUP
+    end
+    S --> C[create_memory]
+    C --> END
+```
+
+| Step | What it does | Code |
+|---|---|---|
+| `verify_info` | Finds a Customer ID, email or phone in the latest message, looks it up, and writes `customer_id` to the graph state. **No other code ever reads an ID from what the customer typed.** | [src/graph/builder.py](src/graph/builder.py), [src/graph/verification.py](src/graph/verification.py) |
+| `human_input` | Pauses the graph with `interrupt()` until the customer replies, then resumes. | [src/graph/builder.py](src/graph/builder.py) |
+| `load_memory` | Loads the customer's saved preferences into state for the music agent's prompt. | [src/memory/store.py](src/memory/store.py) |
+| `supervisor` | Routes to the music agent, the invoice agent, both in turn, or neither (off-topic, greetings). Every handoff records a one-sentence reason. | [src/agents/supervisor.py](src/agents/supervisor.py) |
+| `create_memory` | Picks out preferences the customer **stated** this turn and merges them into the saved profile. | [src/memory/](src/memory/) |
+
+### Identity verification (human in the loop)
+
+- **Accepted identifiers:** Customer ID, email address (case-insensitive) or phone number. Phone numbers are compared by digits only, so `+420 2 4172 5555` and `420241725555` match. If a phone number matches more than one customer, verification fails.
+- **How the identifier is found:** a structured-output model call (Pydantic `IdentifierExtraction`) finds it in the message. The value must actually appear in what the customer typed, so a made-up ID can never verify anyone. If the model call fails, a pattern-match fallback is used.
+- **Failure:** the customer is told the account wasn't found and the graph pauses for another try. The UI status shows *Waiting for verification*.
+- **How the customer ID reaches the agents:** `verify_info` writes `customer_id` into the graph state after a successful lookup. The invoice tools receive it through LangGraph's `InjectedState`, which hides the argument from the model entirely: it doesn't appear in the tool schema, so the model can neither see it nor supply a different one. A test passes another customer's ID through the model and confirms it is ignored.
+- **Data from other customers:** asking for another customer's invoice gives the same "not found on your account" answer as an invoice that doesn't exist. Ownership is checked in SQL (`InvoiceId AND CustomerId`).
+
+### Preference memory
+
+- After each answer, a structured-output model call (Pydantic `PreferenceExtraction`) picks out **explicit statements of taste** such as "I love jazz" or "AC/DC is my favourite". Questions ("Do you have rock?"), requests, dislikes and other people's taste are excluded, with examples in the prompt.
+- **Merging happens in code, not in the model:** a case-insensitive set union. Existing preferences are never removed or rewritten.
+- Preferences are stored per customer under the namespace `("memory_profile", "<customer_id>")`. By default they're in a SQLite file, so they survive a restart.
+- In a new conversation, the music agent's prompt includes *"Known preferences: jazz, AC/DC"*, so it can tailor suggestions. Any catalog facts still come from a tool call.
+
+### Anti-hallucination safeguards
+
+- The **six grounding rules** from the brief appear in all three prompts ([src/agents/prompts.py](src/agents/prompts.py)), and a test checks this.
+- Every tool returns the same JSON format: `status` (`ok`, `not_found`, `invalid_input` or `error`), `total_count`, `returned_count`, `truncated`, `results` and `message`. The prompts say exactly what to do for each status.
+- **Totals come from SQL** (`SUM`) rather than from the model adding numbers up.
+- Large results are sampled. A genre sample takes one track per artist before taking a second, and the totals are quoted.
+- Name matching tries an exact match, then a partial match, then the closest spelling (`Led Zepelin` → Led Zeppelin, `acdc` → AC/DC). When the match wasn't exact, the agent says which name it used.
+
+### Data safety
+
+- **All SQL is constant text with bound parameters** (`sqlalchemy.text()` with `:name` parameters, and expanding parameters for `IN` lists). There is no string formatting or f-string anywhere in a query.
+- Every numeric tool input is validated as an integer between 1 and 2³¹−1 before it is used.
+- The end-to-end script records every statement the database runs and confirms that no customer text ever appears inside SQL text.
+
+---
+
+## Sample conversation
+
+These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened where marked with *(...)*.
+
+> **Customer:** Hi, I'd like to see my invoices.
+> **Assistant:** Hi! I can help with our music catalog and with your account, invoices and purchases. Before we start, I need to verify your identity: please share your Customer ID, the email address on your account, or your phone number.
+> *(status: Waiting for verification)*
+>
+> **Customer:** My customer ID is 5
+> **Assistant:** Thank you, František. You're verified as customer 5.
+> **Assistant:** Here are your invoices:
+> 1. Invoice ID: 361, Invoice Date: 2025-05-06, Total: 8.91, Billing City: Prague, Billing Country: Czech Republic
+> 2. Invoice ID: 306, Invoice Date: 2024-09-05, Total: 16.86, Billing City: Prague, Billing Country: Czech Republic
+> *(... 5 more, newest first)*
+>
+> **Customer:** What rock albums do you have?
+> **Assistant:** Here are some rock albums from our catalog (this is a sample):
+> 1. **For Those About To Rock We Salute You** by AC/DC
+> 2. **Balls to the Wall** by Accept
+> 3. **Big Ones** by Aerosmith
+> *(... 7 more, each by a different artist)*
+> There are a total of 117 rock albums in the catalog. Let me know if you'd like to see more!
+>
+> **Customer:** I really love jazz and AC/DC.
+> **Assistant:** Here are some jazz tracks you might enjoy: *(... 5 tracks)* There are a total of 130 jazz tracks in the catalog. As for AC/DC, here are the albums available: For Those About To Rock We Salute You, Let There Be Rock.
+> *(saved: jazz, AC/DC)*
+>
+> **Customer:** What's the weather today?
+> **Assistant:** I'm sorry, but I can only help with our music store's catalog and your account, invoices, and purchases. If you have any questions related to those topics, feel free to ask!
+>
+> **Customer** *(new conversation)*: My ID is 99999
+> **Assistant:** I couldn't find an account matching that customer ID. Please try again with a different identifier: your Customer ID, email address, or phone number.
+
+---
+
+## Testing
+
+```bash
+pytest tests/ -v
+```
+
+**166 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
+
+| File | Tests | Covers |
+|---|---|---|
+| `test_music_tools.py` | 34 | Every music tool: found, not found, invalid input, fuzzy names, truncation, **genre determinism**, valid JSON |
+| `test_invoice_tools.py` | 25 | Every invoice tool: found, not found, invalid input, **date ordering (newest first)**, price ordering, exact totals, ownership, valid JSON |
+| `test_db_utils.py` | 24 | Query execution, **phone normalisation**, integer validation, health check, download cache |
+| `test_customers.py` | 15 | Lookup by ID, email (any case) and phone; ambiguous phone numbers; SQL injection attempts |
+| `test_verification.py` | 17 | Identifier extraction, invented-ID rejection, fallback when the model fails |
+| `test_agents.py` | 15 | Grounding rules in every prompt, routing, hidden customer ID, handoff reasons |
+| `test_graph.py` | 14 | Interrupt and resume, failed then successful verification, attempt cap, memory save, load and merge, questions not saved, recovery after an error |
+| `test_memory.py` | 10 | Set-union merge, never removing preferences, case-insensitive duplicates, per-customer scope, survives a restart |
+| `test_ui.py` | 8 | Status messages, interrupt and resume in the UI, reset, separate sessions, friendly error |
+| `test_masking.py` | 4 | Emails, phone numbers, card numbers and API keys masked in logs |
+
+**Live checks with the real model.** These are not part of pytest, and each costs a few cents:
+
+```bash
+python scripts/eval_e2e.py --runs 3 --report docs/e2e_report.md     # scenarios E1-E20 + SQL safety
+python scripts/eval_routing.py --report docs/routing_report.md      # 18 labelled routing cases
+python scripts/eval_flow.py                                         # the brief's six reviewer scenarios
+```
+
+Latest results: [docs/e2e_report.md](docs/e2e_report.md) (63/63 checks over 3 consecutive runs) and [docs/routing_report.md](docs/routing_report.md) (18/18).
+
+---
+
+## Logging and observability
+
+- **Structured logs:** each line is a JSON object written to the console and to `logs/agent_trace.jsonl`. The file rotates at 10 MB and keeps 5 old files. Events include verification results, tool calls (tool, status, counts), preferences saved, each finished turn (thread, agents used, waiting or not) and errors with stack traces.
+- **Masking:** emails, phone numbers, card numbers (Luhn-checked) and API keys are masked in every log line ([src/observability/masking.py](src/observability/masking.py)).
+- **Errors:** an error during a turn is logged, the customer sees a friendly message, and the UI status shows *Error*. The conversation recovers on the next message.
+- **LangSmith:** tracing is off by default. LangChain will send traces on its own if you set `LANGSMITH_TRACING=true` and `LANGSMITH_API_KEY`, but those traces are **not masked yet**, so only turn it on with sample data. Masked tracing, one named trace per query and the Claude fallback belong to a planned extension.
+- **Graph diagram:** `python scripts/export_graph.py` writes [docs/graph.mmd](docs/graph.mmd). Paste it into mermaid.live to view it.
+
+---
+
+## Project structure
+
+```
+app.py                    Entry point: logging, database check, graph, Gradio UI
+src/
+  config/settings.py      All settings from environment variables
+  db/                     Chinook download + in-memory SQLite, query helper, customer lookups
+  tools/                  Music and invoice tool functions (JSON envelope, fuzzy matching)
+  agents/                 Prompts, LangChain tool wrappers, music/invoice agents, supervisor, handoffs
+  llm/factory.py          get_llm(): the only place a chat model client is created
+  graph/                  State, verification, the parent graph, and send_message() for one turn
+  memory/                 Preference schema, merge rule, store, extraction prompt
+  observability/          JSON logging and masking
+  ui/gradio_app.py        Chat page: sessions, interrupt/resume, reset, status
+tests/                    166 offline tests (scripted fake models in tests/fakes.py)
+scripts/                  Live evaluations, Phase 1 checks, graph export
+docs/                     Decisions log, evaluation reports, graph diagram
+Dockerfile, .dockerignore, requirements.txt, .env.example
+```
+
+---
+
+## Design decisions
+
+The full list, including every prompt change found by live testing, is in [docs/decisions.md](docs/decisions.md). The main ones:
+
+- **Verify first.** Every new conversation verifies before anything else, including catalog questions. The brief only requires verification for account data, but one rule is simpler to explain and test. The first prompt tells the customer what the assistant can help with.
+- **The customer ID comes from state, never from text.** Only `verify_info` reads an identifier from the customer's message, and it writes the ID to state only after a database lookup succeeds. The invoice tools get it through `InjectedState`, which is stricter than putting the ID in a prompt message: the model never has the ID as something it could change.
+- **Merge preferences in code.** A model is good at spotting preferences but can't be trusted to keep a list intact, so the set union is plain Python and unit-tested.
+- **One client factory.** `get_llm()` is the only place a model client is created. The model, key, base URL and temperature all come from the environment.
+- **Data access separate from the model.** Tools are plain functions that return JSON and can be tested without a model. The LangChain wrappers in `src/agents/tools.py` only adapt them.
+
+---
+
+## Limitations
+
+- **Read-only.** There are no refunds, account changes or human handoff. Those requests get a "contact our support team" answer.
+- **In-memory conversations.** Conversation state is kept in memory, so restarting the app ends open conversations (saved preferences stay). A multi-instance deployment would need a shared checkpointer, such as Postgres.
+- **Model variation.** Answers can vary slightly between runs. The routing and scenario evals are there to catch regressions after prompt changes.
+- **Phone matching is exact on digits.** A number typed without its country code won't match.
+- **Planned extension:** Claude fallback, masked LangSmith tracing and per-step trace logs, as described in the delivery plan.

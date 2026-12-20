@@ -1,0 +1,21 @@
+# Secrets and local state never go into the image
+.env
+venv/
+.venv/
+data/
+logs/
+.git/
+.gitignore
+
+# Not needed to run the app
+tests/
+scripts/
+docs/
+*.docx
+*.pdf
+~$*
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.vscode/
+.idea/
