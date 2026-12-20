@@ -148,3 +148,21 @@ def test_memory_failure_does_not_break_the_reply():
 
     graph = make_graph(supervisor_replies=[say("Hello!")], preference_extractor=broken)
     assert send_message(graph, thread(), "id 5, I love jazz").replies[-1] == "Hello!"
+
+
+def test_conversation_recovers_after_a_failed_turn():
+    import pytest
+    from langgraph.store.memory import InMemoryStore as Store
+
+    from src.agents.supervisor import build_supervisor
+    from src.graph.builder import build_graph
+    from tests.fakes import FailOnceModel
+
+    supervisor = build_supervisor(FailOnceModel(messages=iter([say("Back again.")])), scripted(), scripted())
+    graph = build_graph(supervisor=supervisor.compile(name="supervisor"), identifier_extractor=regex_identifier_extractor,
+                        preference_extractor=lambda texts: [], store=Store())
+    tid = thread()
+    with pytest.raises(ConnectionError):
+        send_message(graph, tid, "customer id 5, hello")
+    turn = send_message(graph, tid, "hello again")
+    assert turn.replies == ["Back again."] and turn.customer_id == 5  # still verified, no re-ask

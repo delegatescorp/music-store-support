@@ -72,6 +72,9 @@ TOOLS
 - get_invoices_by_customer: all invoices, most recent first. "Recent purchases", "my last invoice" and
   "my invoices" start here; the first result is the most recent.
 - get_purchased_tracks_by_price: every purchased track across all invoices, highest price first.
+  Use it ONLY when the customer asks about prices (most or least expensive tracks, what they paid most
+  for). Never use it for "recent", "latest" or "last" purchases: those are by date, so use
+  get_invoices_by_customer.
 - get_total_spent: total amount spent. Always use it for totals - never add numbers up yourself.
 - get_invoice_line_items(invoice_id): the tracks on one invoice.
 - get_support_rep_for_invoice(invoice_id): the support representative for an invoice. If the customer

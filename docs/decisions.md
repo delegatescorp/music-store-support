@@ -18,3 +18,21 @@ All assumptions in Section 0 of the delivery plan (Q1–Q14) were accepted on 20
 | Q12 | Claude fallback | Optional extension. App must work with only `OPENAI_API_KEY`. |
 | Q13 | LangSmith tracing default | Off (`LANGSMITH_TRACING=false`). |
 | Q14 | PII in traces and logs | Masked everywhere. |
+
+## Prompt and behaviour changes found by live testing
+
+Each change came from running the real model (`scripts/eval_routing.py`, `scripts/eval_flow.py`,
+`scripts/eval_e2e.py`) and fixing what failed. The offline tests cannot catch these, because they use scripted models.
+
+| Date | Found by | Problem seen | Change |
+|---|---|---|---|
+| 2026-12-19 | Routing eval | "I love jazz and AC/DC" also triggered an invoice handoff "in case" | Supervisor rules 2 and 4: taste statements go only to the music agent; transfer only for what was asked |
+| 2026-12-19 | Routing eval | Answers added `$` signs that are not in the data | Grounding rule 2 and the tool-results guide: no currency symbol or unit the tool did not return |
+| 2026-12-19 | Routing eval | A preference statement got a general answer with no tool call | Music agent "PREFERENCE STATEMENTS" section: look up each stated preference |
+| 2026-12-20 | Flow eval | A new conversation with only an email address got spending data nobody asked for (seen once; 0 of 16 repeats after the fix) | Supervisor rule 9: after verification, answer the earlier request; if there was none, just offer help |
+| 2026-12-20 | E2E eval (E7) | "Show me my recent purchases" was once answered with tracks sorted by price | Invoice prompt: the price tool is only for price questions; "recent", "latest" and "last" go to the invoice list (newest first) |
+| 2026-12-20 | Design review | With Q1 (verify first), an off-topic first message would get only "please verify" | Verification prompt now also says what the assistant can help with |
+| 2026-12-20 | UI check | Gradio's built-in clear icon emptied the screen but kept the conversation | Clear icon now starts a new conversation, the same as the button |
+| 2026-12-20 | UI check | Gradio sent usage analytics to a third party on start | `analytics_enabled=False` |
+
+Reports: [e2e_report.md](e2e_report.md) (scenarios E1-E20, three runs) and [routing_report.md](routing_report.md).

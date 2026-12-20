@@ -45,3 +45,13 @@ def make_graph(supervisor_replies=(), music_replies=(), invoice_replies=(), stor
     kwargs.setdefault("identifier_extractor", regex_identifier_extractor)
     kwargs.setdefault("preference_extractor", love_extractor)
     return build_graph(supervisor=supervisor, store=store if store is not None else InMemoryStore(), **kwargs)
+
+
+class FailOnceModel(ScriptedModel):
+    """Raises a connection error on its first call, then replies as scripted (an API blip)."""
+
+    def _generate(self, *args, **kwargs):
+        if not getattr(self, "_failed", False):
+            object.__setattr__(self, "_failed", True)
+            raise ConnectionError("API unavailable")
+        return super()._generate(*args, **kwargs)
