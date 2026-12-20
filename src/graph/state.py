@@ -12,3 +12,4 @@ class SupportState(AgentState):
     customer_id: NotRequired[int | None]       # set only by the verification node
     loaded_memory: NotRequired[str]            # "Known preferences: ..." for the music agent
     verification_attempts: NotRequired[int]
+    memory_cursor: NotRequired[int]            # messages already checked for preferences

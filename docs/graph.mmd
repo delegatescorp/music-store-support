@@ -1,0 +1,36 @@
+---
+config:
+  flowchart:
+    curve: linear
+---
+graph TD;
+	__start__([<p>__start__</p>]):::first
+	verify_info(verify_info)
+	human_input(human_input)
+	load_memory(load_memory)
+	create_memory(create_memory)
+	__end__([<p>__end__</p>]):::last
+	__start__ --> verify_info;
+	human_input --> verify_info;
+	load_memory --> supervisor\3a__start__;
+	supervisor\3a__end__ --> create_memory;
+	verify_info -.-> __end__;
+	verify_info -.-> human_input;
+	verify_info -.-> load_memory;
+	create_memory --> __end__;
+	subgraph supervisor
+	supervisor\3a__start__(<p>__start__</p>)
+	supervisor\3asupervisor(supervisor)
+	supervisor\3amusic_agent(music_agent)
+	supervisor\3ainvoice_agent(invoice_agent)
+	supervisor\3a__end__(<p>__end__</p>)
+	supervisor\3a__start__ --> supervisor\3asupervisor;
+	supervisor\3ainvoice_agent --> supervisor\3asupervisor;
+	supervisor\3amusic_agent --> supervisor\3asupervisor;
+	supervisor\3asupervisor -.-> supervisor\3a__end__;
+	supervisor\3asupervisor -.-> supervisor\3ainvoice_agent;
+	supervisor\3asupervisor -.-> supervisor\3amusic_agent;
+	end
+	classDef default fill:#f2f0ff,line-height:1.2
+	classDef first fill-opacity:0
+	classDef last fill:#bfb6fc

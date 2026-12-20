@@ -51,7 +51,7 @@ def get_settings() -> Settings:
         openai_temperature=float(_env("OPENAI_TEMPERATURE", "0")),
         chinook_sql_url=_env("CHINOOK_SQL_URL", DEFAULT_CHINOOK_URL),
         data_dir=Path(_env("DATA_DIR", "data")),
-        memory_backend=_env("MEMORY_BACKEND", "memory"),
+        memory_backend=_env("MEMORY_BACKEND", "sqlite"),
         memory_db_path=Path(_env("MEMORY_DB_PATH", "data/memory.sqlite")),
         verify_max_attempts=int(_env("VERIFY_MAX_ATTEMPTS", "0")),
         log_level=_env("LOG_LEVEL", "INFO").upper(),
