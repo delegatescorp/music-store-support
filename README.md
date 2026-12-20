@@ -52,7 +52,7 @@ cp .env.example .env                 # then edit .env and set OPENAI_API_KEY
 python app.py
 ```
 
-Open **http://127.0.0.1:7860**. On first start the app downloads the Chinook SQL file (about 1.5 MB) into `data/`. Later starts use the cached copy.
+Open **http://127.0.0.1:7860**. On first start the app downloads the Chinook SQL file (about 0.6 MB) into `data/`. Later starts use the cached copy.
 
 Try these in order: *"Hi, I'd like to see my invoices."* → *"My customer ID is 5"* → *"What rock albums do you have?"* → *"I really love jazz and AC/DC."* → **New conversation** → *"5"* → *"Recommend something I'd like."*
 
