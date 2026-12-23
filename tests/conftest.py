@@ -2,8 +2,10 @@
 import json
 import os
 
-# Set before anything reads .env, so a developer's own settings can't send test traces to LangSmith.
+# Set before anything reads .env, so a developer's own settings can't send test traces to LangSmith
+# or change how many retries the fallback tests expect (an Azure setup may use LLM_MAX_RETRIES=8).
 os.environ["LANGSMITH_TRACING"] = "false"
+os.environ["LLM_MAX_RETRIES"] = "2"
 
 import pytest
 

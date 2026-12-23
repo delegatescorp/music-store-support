@@ -7,7 +7,7 @@ A chat assistant for a digital music store, built on the [Chinook](https://githu
 
 Before the assistant answers anything, the customer must verify who they are with a Customer ID, email address or phone number. It remembers the music they say they like across conversations. Every fact in an answer comes from a parameterised database query.
 
-Built with LangGraph, LangChain, OpenAI, SQLAlchemy, Pydantic and Gradio on **Python 3.12**.
+Built with LangGraph, LangChain, OpenAI (or Azure OpenAI), SQLAlchemy, Pydantic and Gradio on **Python 3.12**.
 
 ---
 
@@ -28,7 +28,7 @@ Built with LangGraph, LangChain, OpenAI, SQLAlchemy, Pydantic and Gradio on **Py
 
 ## Quick start
 
-You need **Python 3.12** (not 3.13 or later) and an OpenAI API key.
+You need **Python 3.12** (not 3.13 or later) and an OpenAI API key, or an Azure OpenAI deployment (see [Using Azure OpenAI](#using-azure-openai)).
 
 **Windows (PowerShell)**
 ```powershell
@@ -79,10 +79,10 @@ All settings come from environment variables, which can also be placed in `.env`
 
 | Variable | Default | Purpose |
 |---|---|---|
-| `OPENAI_API_KEY` | none (**required**) | API key for the chat model |
-| `OPENAI_MODEL` | `gpt-4o-mini` | Model name |
+| `OPENAI_API_KEY` | none (**required**) | API key for the chat model (OpenAI, or the Azure resource key) |
+| `OPENAI_MODEL` | `gpt-4o-mini` | Model name. On Azure, the deployment name |
 | `OPENAI_TEMPERATURE` | `0` | Sampling temperature (0 = most repeatable) |
-| `OPENAI_BASE_URL` | empty | Any OpenAI-compatible endpoint; empty means api.openai.com |
+| `OPENAI_BASE_URL` | empty | Any OpenAI-compatible endpoint, such as Azure's `/openai/v1/`; empty means api.openai.com |
 | `CHINOOK_SQL_URL` | raw GitHub URL | Where to download the Chinook SQL file |
 | `DATA_DIR` | `data` | Folder for the cached SQL file |
 | `MEMORY_BACKEND` | `sqlite` | `sqlite` keeps preferences across restarts; `memory` loses them when the app stops |
@@ -93,6 +93,23 @@ All settings come from environment variables, which can also be placed in `.env`
 | `GRADIO_SERVER_NAME` | `127.0.0.1` | Interface to listen on (`0.0.0.0` in Docker) |
 | `GRADIO_SERVER_PORT` | `7860` | Port |
 
+### Using Azure OpenAI
+
+The app talks to Azure OpenAI through the same settings, with no code changes. In `.env`:
+
+```
+OPENAI_API_KEY=<key from the Azure resource: Keys and Endpoint>
+OPENAI_MODEL=gpt-4o                  # your deployment name, not the model family
+OPENAI_BASE_URL=https://<resource>.services.ai.azure.com/openai/v1/
+LLM_MAX_RETRIES=8
+```
+
+- The endpoint can also end in `.openai.azure.com` or `.cognitiveservices.azure.com`. Keep the `/openai/v1/` path.
+- The key and the endpoint must come from the same resource. Otherwise Azure answers 401.
+- Give the deployment **at least 30K tokens per minute**. One customer message makes several model calls (supervisor, agent, memory), and a 1K limit fails on the second message.
+- `LLM_MAX_RETRIES=8` lets a busy minute slow replies down instead of failing them.
+- New `gpt-4o-mini` deployments are no longer accepted on Azure. The project was validated on `gpt-4o` there. See [docs/decisions.md](docs/decisions.md#model-change-azure-openai-gpt-4o-2026-12-21).
+
 **Optional: model fallback and tracing**
 
 | Variable | Default | Purpose |
@@ -101,7 +118,7 @@ All settings come from environment variables, which can also be placed in `.env`
 | `ANTHROPIC_MODEL` | `claude-sonnet-5-5` | Fallback model |
 | `ANTHROPIC_EFFORT` | `low` | How much Claude thinks: `low`, `medium` or `high`. Empty for models without effort levels |
 | `LLM_PRIMARY` | `openai` | Which provider goes first: `openai` or `anthropic` |
-| `LLM_MAX_RETRIES` | `2` | Retries of the primary provider before falling back |
+| `LLM_MAX_RETRIES` | `2` | Retries of the primary provider before falling back. Use `8` on a rate-limited Azure deployment |
 | `LLM_TIMEOUT_SECONDS` | `30` | Time limit for one model call |
 | `LLM_MAX_TOKENS` | `4096` | Longest reply. For Claude this includes its thinking |
 | `LOG_PAYLOAD_MAX_CHARS` | `2000` | Longest input or output in one log line |
@@ -180,7 +197,7 @@ flowchart TD
 
 ## Sample conversation
 
-These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened where marked with *(...)*.
+These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened where marked with *(...)*. Azure `gpt-4o` gives the same answers in slightly different words.
 
 > **Customer:** Hi, I'd like to see my invoices.
 > **Assistant:** Hi! I can help with our music catalog and with your account, invoices and purchases. Before we start, I need to verify your identity: please share your Customer ID, the email address on your account, or your phone number.
