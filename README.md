@@ -32,7 +32,7 @@ You need **Python 3.12** (not 3.13 or later) and an OpenAI API key, or an Azure 
 
 **Windows (PowerShell)**
 ```powershell
-git clone <this-repo-url> music-store-support
+git clone https://github.com/delegatescorp/music-store-support.git
 cd music-store-support
 py -3.12 -m venv venv
 .\venv\Scripts\Activate.ps1          # if blocked: Set-ExecutionPolicy -Scope CurrentUser RemoteSigned
@@ -43,7 +43,7 @@ python app.py
 
 **macOS / Linux**
 ```bash
-git clone <this-repo-url> music-store-support
+git clone https://github.com/delegatescorp/music-store-support.git
 cd music-store-support
 python3.12 -m venv venv
 source venv/bin/activate
