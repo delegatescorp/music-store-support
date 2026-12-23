@@ -29,3 +29,12 @@ def test_json_log_line_is_masked():
     line = json.loads(JsonFormatter().format(record))
     assert line["message"] == "lookup for [EMAIL]"
     assert line["phone"] == "[REDACTED]" and line["status"] == "ok"
+
+
+def test_keeps_ids_that_embed_a_uuid_after_a_prefix():
+    """LangChain message IDs look like lc_<uuid> or lc_run--<uuid>. Seen in a Docker log as lc_74c16eb2-6cd5-[PHONE]-..."""
+    ids = ["lc_74c16eb2-6cd5-4012-9345-065087a51cc5", "lc_run--01a2a10d-6457-71c1-83d3-d87747cc348a-0",
+           "id='lc_411a11de-4e74-4d2d-b2e8-049370436fcb'"]
+    for text in ids:
+        assert mask(text) == text
+    assert mask("lc_74c16eb2-6cd5-4012-9345-065087a51cc5 call +420 2 4172 5555").endswith("call [PHONE]")

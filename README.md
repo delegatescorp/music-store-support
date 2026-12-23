@@ -236,7 +236,7 @@ These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened 
 pytest tests/ -v
 ```
 
-**193 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
+**194 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -251,7 +251,7 @@ pytest tests/ -v
 | `test_ui.py` | 8 | Status messages, interrupt and resume in the UI, reset, separate sessions, friendly error |
 | `test_llm_fallback.py` | 15 | Retry count, fallback only on temporary errors, a whole turn answered by the fallback, provider order, the request Claude receives |
 | `test_tracing.py` | 12 | One trace per message, **masking of everything sent to LangSmith**, unreachable LangSmith, step log fields and shared IDs |
-| `test_masking.py` | 4 | Emails, phone numbers, card numbers and API keys masked in logs |
+| `test_masking.py` | 5 | Emails, phone numbers, card numbers and API keys masked in logs; IDs that embed a UUID left alone |
 
 **Live checks with the real model.** These are not part of pytest, and each costs a few cents:
 
@@ -262,7 +262,9 @@ python scripts/eval_flow.py                                         # the brief'
 python scripts/demo_trace.py                                        # tracing and forced-fallback demo
 ```
 
-Latest results: [docs/e2e_report.md](docs/e2e_report.md) (63/63 checks over 3 consecutive runs) and [docs/routing_report.md](docs/routing_report.md) (18/18). Both were run before the fallback and tracing extension was added.
+Latest results: [docs/e2e_report.md](docs/e2e_report.md) (21/21 on Azure `gpt-4o`; 63/63 over 3 runs on `gpt-4o-mini`) and [docs/routing_report.md](docs/routing_report.md) (18/18 on `gpt-4o-mini`, run before the fallback and tracing extension was added).
+
+**Clean-machine check (2026-12-23).** A fresh GitHub Codespace, with the settings given as Codespaces secrets and no `.env`: `pip install -r requirements.txt`, `pytest` (193 passed, before the masking test was added), `scripts/checks/check_llm.py` (passed on Azure `gpt-4o`), then `docker build` and `docker run` with a full verify-then-invoices conversation. Details in [docs/e2e_report.md](docs/e2e_report.md#clean-machine-check-2026-12-23).
 
 ---
 
@@ -292,7 +294,7 @@ src/
   memory/                 Preference schema, merge rule, store, extraction prompt
   observability/          JSON logging, step log, masking, LangSmith tracing
   ui/gradio_app.py        Chat page: sessions, interrupt/resume, reset, status
-tests/                    193 offline tests (scripted fake models in tests/fakes.py)
+tests/                    194 offline tests (scripted fake models in tests/fakes.py)
 scripts/                  Live evaluations, trace demo, Phase 1 checks, graph export
 docs/                     Decisions log, evaluation reports, graph diagram
 Dockerfile, .dockerignore, requirements.txt, .env.example
