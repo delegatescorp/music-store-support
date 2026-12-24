@@ -15,14 +15,15 @@ Built with LangGraph, LangChain, OpenAI (or Azure OpenAI), SQLAlchemy, Pydantic 
 
 1. [Quick start](#quick-start)
 2. [Run with Docker](#run-with-docker)
-3. [Configuration](#configuration)
-4. [How it works](#how-it-works)
-5. [Sample conversation](#sample-conversation)
-6. [Testing](#testing)
-7. [Logging and observability](#logging-and-observability)
-8. [Project structure](#project-structure)
-9. [Design decisions](#design-decisions)
-10. [Limitations](#limitations)
+3. [Deployed on AWS EC2](#deployed-on-aws-ec2)
+4. [Configuration](#configuration)
+5. [How it works](#how-it-works)
+6. [Sample conversation](#sample-conversation)
+7. [Testing](#testing)
+8. [Logging and observability](#logging-and-observability)
+9. [Project structure](#project-structure)
+10. [Design decisions](#design-decisions)
+11. [Limitations](#limitations)
 
 ---
 
@@ -70,6 +71,30 @@ Then open **http://localhost:7860**.
 - `--env-file .env` passes your API key in at run time. The key is never copied into the image, because `.dockerignore` excludes `.env`.
 - `-v music-store-data:/app/data` keeps the Chinook cache and saved preferences between container restarts.
 - The image runs as a non-root user, listens on `0.0.0.0:7860`, and has a health check on the web page.
+
+---
+
+## Deployed on AWS EC2
+
+A live copy ran on an AWS EC2 instance on 2026-12-23 at **http://54.196.248.156:7860/** (Azure OpenAI gpt-4o). The address is a lab instance's public IP: it changes when the instance is stopped and started, and the instance may be off. If the link doesn't load, run the app locally with the Quick start instead.
+
+How it was deployed:
+
+1. **Instance:** Ubuntu 22.04 (Deep Learning OSS Nvidia Driver AMI, PyTorch 2.6), `t2.xlarge`, with a key pair for SSH.
+2. **Security group:** inbound SSH (22) and Custom TCP **7860** from `0.0.0.0/0`, so browsers can reach Gradio.
+3. **Code and Python 3.12:** Ubuntu 22.04 ships Python 3.10, so 3.12 comes from [uv](https://docs.astral.sh/uv/):
+   ```bash
+   git clone https://github.com/delegatescorp/music-store-support.git
+   cd music-store-support
+   curl -LsSf https://astral.sh/uv/install.sh | sh && source $HOME/.local/bin/env
+   uv python install 3.12
+   uv venv --python 3.12 deploy_genai_venv && source deploy_genai_venv/bin/activate
+   uv pip install -r requirements.txt
+   ```
+4. **Settings:** create `.env` on the server (`nano .env`, then `chmod 600 .env`) with the `OPENAI_*` values from [Using Azure OpenAI](#using-azure-openai), `LLM_MAX_RETRIES=8`, and `GRADIO_SERVER_NAME=0.0.0.0` so the app listens on the public interface. Check it with `python scripts/checks/check_llm.py`.
+5. **Run in the background:** `nohup python app.py > app.log 2>&1 &`. Start it once: a second copy exits with "Cannot find empty port". Stop it with `pkill -f "python app.py"`.
+
+The page has no login, so anyone with the address can chat, and every chat uses the deployment's model tokens. It is plain HTTP, which is fine for the sample Chinook data but not for real customer data. Stop the instance when it isn't needed.
 
 ---
 
