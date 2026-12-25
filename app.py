@@ -10,6 +10,7 @@ from src.graph.builder import build_graph
 from src.llm.factory import MissingAPIKeyError
 from src.observability.logging import setup_logging
 from src.observability.tracing import get_tracing_client
+from src.rag import get_knowledge_base
 from src.ui import build_ui
 
 log = logging.getLogger("app")
@@ -25,6 +26,14 @@ def main() -> int:
         print("The Chinook database could not be loaded. Check your internet connection and CHINOOK_SQL_URL.")
         return 1
     log.info("database ready", extra={"fields": health})
+
+    try:  # builds the help-center index on first run (and after an article changes), then reuses it
+        kb = get_knowledge_base()
+        log.info("knowledge base ready", extra={"fields": {
+            "chunks": len(kb.chunks), "embedder": kb.embedder.name, "rebuilt": kb.rebuilt}})
+    except Exception as exc:  # noqa: BLE001 - the help agent reports it; music and invoices still work
+        log.warning("knowledge base not ready: help-center answers are unavailable",
+                    extra={"fields": {"reason": f"{type(exc).__name__}: {exc}"}})
 
     try:
         graph = build_graph()

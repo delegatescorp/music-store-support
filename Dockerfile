@@ -10,6 +10,7 @@ ENV PYTHONDONTWRITEBYTECODE=1 \
     GRADIO_ANALYTICS_ENABLED=False \
     DATA_DIR=/app/data \
     MEMORY_DB_PATH=/app/data/memory.sqlite \
+    CHROMA_DIR=/app/data/chroma \
     LOG_DIR=/app/logs
 
 WORKDIR /app
@@ -26,6 +27,9 @@ RUN useradd --create-home --uid 1000 appuser \
     && mkdir -p /app/data /app/logs \
     && chown -R appuser:appuser /app/data /app/logs
 USER appuser
+
+# Bake the local embedding model (~80 MB) into the image, so the container needs no download at start-up.
+RUN python -c "from chromadb.utils.embedding_functions import DefaultEmbeddingFunction as E; E()(['warm-up'])"
 
 VOLUME ["/app/data"]
 EXPOSE 7860

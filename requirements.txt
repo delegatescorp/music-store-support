@@ -13,5 +13,9 @@ gradio>=6.34.0
 python-dotenv>=1.2.4
 requests>=2.34.2
 
+# Help-center RAG: vector store + local embedding model (tokenizers 1.x breaks ChromaDB's ONNX model)
+chromadb>=1.5.9
+tokenizers>=0.22,<1
+
 # Testing
 pytest>=9.2.0

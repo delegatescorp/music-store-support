@@ -15,9 +15,9 @@ from src.agents.tools import INVOICE_TOOLS, MUSIC_TOOLS
 from tests.fakes import call, say, scripted
 
 
-def run(supervisor, music, invoice, text, customer_id=5, memory=""):
+def run(supervisor, music, invoice, text, customer_id=5, memory="", help=None):
     """Run the supervisor graph and return every message produced, including those inside agents."""
-    graph = build_supervisor(supervisor, music, invoice).compile()
+    graph = build_supervisor(supervisor, music, invoice, help or scripted()).compile()
     seen, keys = [], set()
     state = {"messages": [HumanMessage(text)], "customer_id": customer_id, "loaded_memory": memory}
     for _namespace, update in graph.stream(state, subgraphs=True, stream_mode="updates"):

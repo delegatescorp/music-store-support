@@ -85,7 +85,7 @@ def test_fallback_answers_a_whole_turn_including_tool_calls(caplog):
                                                         say("We have AC/DC.")), "supervisor")
     music = resilient(failing(RATE_LIMIT), scripted(call("get_albums_by_artist", artist="AC/DC"),
                                                    say("Two albums.")), "music_agent")
-    graph = build_graph(supervisor=build_supervisor(supervisor, music, scripted()).compile(name="supervisor"),
+    graph = build_graph(supervisor=build_supervisor(supervisor, music, scripted(), scripted()).compile(name="supervisor"),
                         identifier_extractor=regex_identifier_extractor, preference_extractor=love_extractor,
                         store=InMemoryStore())
     with caplog.at_level(logging.INFO, logger="trace"):

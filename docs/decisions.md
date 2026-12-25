@@ -75,3 +75,27 @@ OPENAI_BASE_URL=https://<resource>.services.ai.azure.com/openai/v1/
 - The code default for `OPENAI_MODEL` is still `gpt-4o-mini`, so a plain OpenAI key works without other settings. The sample replies in the README come from the earlier `gpt-4o-mini` run.
 
 Reports: [e2e_report.md](e2e_report.md) (scenarios E1-E20: one run on `gpt-4o`, three on `gpt-4o-mini`) and [routing_report.md](routing_report.md).
+
+## Help-center RAG with hybrid search (2026-12-24)
+
+Store policies (refunds, formats, downloads, payment, privacy, support hours) are not in Chinook, so they were answered by nobody: the supervisor refused them as off-topic. A third specialist, the **help agent**, now answers them from seven help articles with retrieval-augmented generation.
+
+| Decision | Choice | Why |
+|---|---|---|
+| Content | Seven short Markdown articles in `src/rag/docs/`, written for the project and consistent with Chinook (five media types, 0.99 / 1.99 prices, support reps) | Chinook has no text documents. Shipping them in `src/` puts them in the Docker image. |
+| Chunking | One chunk per `##` section, title and heading indexed with the text; sections over 1,200 characters split at paragraphs | Sections are self-contained answers; the heading carries most of the meaning. |
+| Vector store | ChromaDB, persistent in `CHROMA_DIR`, cosine distance | Embedded (no server), persists across restarts. A fingerprint of articles + model triggers a rebuild only when something changed. |
+| Embedding model | `all-MiniLM-L6-v2` locally by default; `EMBEDDING_PROVIDER=openai` for an OpenAI/Azure model | The Azure resource has no embedding deployment, and a local model needs no key and costs nothing. The model is baked into the Docker image. |
+| Keyword search | BM25 in memory (own ~50-line implementation, light stemming, stopwords) | Catches exact terms the embedding model handles poorly (FLAC, AAC, PayPal). No extra dependency for 31 chunks. |
+| Fusion | Reciprocal Rank Fusion, k = 60, equal weights (configurable) | Merges rankings without calibrating BM25 scores against cosine distances. |
+| Relevance cut-off | Vector matches with cosine distance > 0.8 are dropped | Measured: relevant questions scored ≤ 0.74, unrelated ones (weather, football) ≥ 0.93. Without a cut-off, every question "finds" something. |
+| Routing | New `transfer_to_help_agent`; verification still comes first | Keeps the single "verify first" rule (Q1). |
+| Tracing | `rag.retrieve` retriever run with the passages as documents; child runs for vector search, keyword search and fusion | So LangSmith shows exactly what each answer was based on. |
+| Dependency pin | `tokenizers<1` | tokenizers 1.0 removed a method ChromaDB's ONNX model calls (`enable_truncation`). |
+
+Problems found by live testing, and the fix:
+
+| Problem | Fix |
+|---|---|
+| The help agent replied "I've transferred you to a specialist" without searching, and the supervisor then **invented a refund policy** ("7 days") to fill the gap. | Help prompt: "you are the specialist", and the first action is always a search. Supervisor prompt: never state a store policy the help agent didn't give; keep its "(Source: ...)" notes. After the fix, every policy question searched and answered from the articles. |
+| The greeting listed only the catalog and the account. | It now mentions store policies too. |

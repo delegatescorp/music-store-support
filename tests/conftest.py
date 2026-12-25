@@ -21,3 +21,15 @@ def chinook_engine():
 def parse():
     """Parse a tool's JSON output (fails the test if it is not valid JSON)."""
     return json.loads
+
+
+@pytest.fixture(autouse=True)
+def help_center_kb():
+    """Every test searches the real help articles in memory with a fake embedder: no model download."""
+    from src.rag import KnowledgeBase, set_knowledge_base
+    from tests.fakes import fake_embedder
+
+    kb = KnowledgeBase(embedder=fake_embedder())
+    set_knowledge_base(kb)
+    yield kb
+    set_knowledge_base(None)

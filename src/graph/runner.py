@@ -8,6 +8,7 @@ from langchain_core.messages import AIMessage, HumanMessage
 from langchain_core.utils.uuid import uuid7
 from langgraph.types import Command
 
+from src.agents.help_agent import NAME as HELP_AGENT
 from src.agents.invoice_agent import NAME as INVOICE_AGENT
 from src.agents.music_agent import NAME as MUSIC_AGENT
 from src.agents.supervisor import NAME as SUPERVISOR
@@ -16,7 +17,7 @@ from src.graph.builder import VERIFIER
 from src.observability.step_logger import StepLogger
 from src.observability.tracing import annotate_run, new_tracer
 
-AGENTS = (MUSIC_AGENT, INVOICE_AGENT)
+AGENTS = (MUSIC_AGENT, INVOICE_AGENT, HELP_AGENT)
 ROOT_RUN = "support_query"
 SHOWN = (VERIFIER, SUPERVISOR)  # agents' own drafts are summarised by the supervisor, so not shown twice
 

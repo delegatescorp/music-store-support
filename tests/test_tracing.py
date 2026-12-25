@@ -99,6 +99,27 @@ def test_everything_sent_to_langsmith_is_masked(fake_langsmith, monkeypatch):
     assert "jetbrains" not in sent and "4172 5555" not in sent
 
 
+def test_help_center_search_is_traced_as_retriever_runs(fake_langsmith, monkeypatch):
+    endpoint, received = fake_langsmith
+    client = tracing.build_client(tracing_settings(endpoint))
+    monkeypatch.setattr(runner, "new_tracer", lambda: LangChainTracer(client=client, project_name="test"))
+
+    graph = make_graph(
+        supervisor_replies=[call("transfer_to_help_agent", reason="refund policy"), say("Within 14 days.")],
+        help_replies=[call("search_help_center", query="Can I get a refund?"), say("Within 14 days.")],
+    )
+    send_message(graph, "t-rag", "customer id 5, can I get a refund?")
+    client.flush()
+
+    sent = "\n".join(received)
+    for name in ("help_agent", "search_help_center", "rag.retrieve", "rag.vector_search", "rag.keyword_search",
+                 "rag.fusion"):
+        assert f'"name":"{name}"' in sent.replace(" ", ""), name
+    assert '"run_type":"retriever"' in sent.replace(" ", "")
+    # The retriever's output is the passages as documents, so LangSmith shows what the answer was based on.
+    assert "page_content" in sent and "Refunds and returns" in sent and "matched_by" in sent
+
+
 def test_errors_sent_to_langsmith_are_masked(fake_langsmith, monkeypatch):
     endpoint, received = fake_langsmith
     client = tracing.build_client(tracing_settings(endpoint))

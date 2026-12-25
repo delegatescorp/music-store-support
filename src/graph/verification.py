@@ -109,7 +109,7 @@ def find_customer(found: IdentifierExtraction) -> dict | None:
 
 # Messages shown to the customer.
 ASK_FOR_IDENTIFIER = (
-    "Hi! I can help with our music catalog and with your account, invoices and purchases. "
+    "Hi! I can help with our music catalog, store policies, and your account, invoices and purchases. "
     "Before we start, I need to verify your identity: please share your Customer ID, "
     "the email address on your account, or your phone number."
 )

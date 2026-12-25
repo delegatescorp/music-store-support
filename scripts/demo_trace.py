@@ -30,7 +30,8 @@ from src.observability.tracing import get_tracing_client, trace_url  # noqa: E40
 
 def graph_with(settings):
     supervisor = build_supervisor(
-        get_llm("supervisor", settings), get_llm("music_agent", settings), get_llm("invoice_agent", settings)
+        get_llm("supervisor", settings), get_llm("music_agent", settings), get_llm("invoice_agent", settings),
+        get_llm("help_agent", settings),
     ).compile(name="supervisor")
     return build_graph(
         supervisor=supervisor,

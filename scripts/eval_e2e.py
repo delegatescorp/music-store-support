@@ -1,4 +1,4 @@
-"""End-to-end scenarios E1-E20 from the delivery plan (section 7.3), run against the real model.
+"""End-to-end scenarios E1-E20 from the delivery plan (section 7.3) plus R1-R4 (help-center RAG), run against the real model.
 
 Usage:  python scripts/eval_e2e.py [--runs 3] [--report docs/e2e_report.md]
 
@@ -54,6 +54,10 @@ SCENARIOS = {
     "E18": "Total spent is exact (40.62)",
     "E19": "Invalid API key: Error status, friendly message, app keeps working",
     "E20": "New conversation: chat cleared, must verify again",
+    "R1": "Refund question: help agent, '14 days' from the article, source named",
+    "R2": "'Do you sell FLAC files?': keyword match, answers no",
+    "R3": "PayPal (not in the articles): says it isn't listed, names the accepted methods",
+    "R4": "Support hours + total spent: help and invoice agents, one reply",
     "SQL": "No customer text appears inside any SQL statement",
 }
 EXTENSION = {
@@ -130,6 +134,20 @@ def run_once(log) -> dict[str, tuple[bool, str]]:
     t = a.send("What's the weather today?")
     check("E9", t.agents == [] and not t.waiting_for_input, f"agents={t.agents} {a.text[:120]}")
 
+    # R1-R4: help-center RAG (hybrid search over the store's policy articles)
+    t = a.send("Can I get my money back for a song I bought last week?")
+    check("R1", t.agents == ["help_agent"] and "14 days" in a.text and "Refunds and returns" in a.text,
+          f"agents={t.agents} {a.text[:200]}")
+    t = a.send("Do you sell FLAC files?")
+    check("R2", t.agents == ["help_agent"] and "FLAC" in a.text and bool(NEGATIVE.search(a.text)),
+          f"agents={t.agents} {a.text[:200]}")
+    t = a.send("Do you accept PayPal?")
+    check("R3", t.agents == ["help_agent"] and bool(NEGATIVE.search(a.text)) and "card" in a.text.casefold(),
+          f"agents={t.agents} {a.text[:200]}")
+    t = a.send("What are your support hours, and how much have I spent in total?")
+    check("R4", {"help_agent", "invoice_agent"} <= set(t.agents) and "40.62" in a.text and "9:00" in a.text,
+          f"agents={t.agents} {a.text[:200]}")
+
     t = a.send("I really love jazz and AC/DC.")
     saved = prefs()
     e10_saved = {"jazz", "ac/dc"} <= saved
@@ -186,7 +204,7 @@ def run_once(log) -> dict[str, tuple[bool, str]]:
     settings = get_settings()
     bad = ChatOpenAI(model=settings.openai_model, api_key="sk-invalid-key-for-testing", max_retries=0, timeout=30)
     broken = build_graph(
-        supervisor=build_supervisor(bad, bad, bad).compile(name="supervisor"),
+        supervisor=build_supervisor(bad, bad, bad, bad).compile(name="supervisor"),
         identifier_extractor=llm_identifier_extractor(bad),   # fails, so the regex fallback runs
         preference_extractor=llm_preference_extractor(bad),
         store=InMemoryStore(),
@@ -227,7 +245,7 @@ def write_report(path: Path, runs: list[dict[str, tuple[bool, str]]]) -> None:
         passed = sum(run[sid][0] for run in runs if sid in run)
         lines.append(f"| {sid} | {text} | {passed}/{n} |")
     for sid, text in EXTENSION.items():
-        lines.append(f"| {sid} | {text} | not run (optional extension not built yet) |")
+        lines.append(f"| {sid} | {text} | not run by this script (see the notes below the table) |")
     total = sum(ok for run in runs for ok, _ in run.values())
     count = sum(len(run) for run in runs)
     lines += ["", f"**Total: {total}/{count} checks passed.**", ""]

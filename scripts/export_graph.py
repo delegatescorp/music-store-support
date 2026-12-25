@@ -15,7 +15,7 @@ from src.graph.verification import regex_identifier_extractor  # noqa: E402
 from tests.fakes import scripted  # noqa: E402
 
 # Scripted models: drawing the graph needs no API key.
-supervisor = build_supervisor(scripted(), scripted(), scripted()).compile(name="supervisor")
+supervisor = build_supervisor(scripted(), scripted(), scripted(), scripted()).compile(name="supervisor")
 graph = build_graph(
     supervisor=supervisor,
     identifier_extractor=regex_identifier_extractor,

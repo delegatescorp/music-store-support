@@ -46,6 +46,13 @@ class Settings:
     log_level: str
     log_dir: Path
     log_payload_max_chars: int
+    embedding_provider: str
+    embedding_model: str
+    chroma_dir: Path
+    rag_top_k: int
+    rag_max_distance: float
+    rag_keyword_weight: float
+    rag_vector_weight: float
     langsmith_tracing: bool
     langsmith_api_key: str | None
     langsmith_project: str
@@ -96,6 +103,13 @@ def get_settings() -> Settings:
         log_level=_env("LOG_LEVEL", "INFO").upper(),
         log_dir=Path(_env("LOG_DIR", "logs")),
         log_payload_max_chars=int(_env("LOG_PAYLOAD_MAX_CHARS", "2000")),
+        embedding_provider=_env("EMBEDDING_PROVIDER", "local").strip().lower(),
+        embedding_model=_env("EMBEDDING_MODEL", "text-embedding-3-small"),
+        chroma_dir=Path(_env("CHROMA_DIR", str(Path(_env("DATA_DIR", "data")) / "chroma"))),
+        rag_top_k=int(_env("RAG_TOP_K", "4")),
+        rag_max_distance=float(_env("RAG_MAX_DISTANCE", "0.8")),
+        rag_keyword_weight=float(_env("RAG_KEYWORD_WEIGHT", "1.0")),
+        rag_vector_weight=float(_env("RAG_VECTOR_WEIGHT", "1.0")),
         langsmith_tracing=_flag("LANGSMITH_TRACING"),
         langsmith_api_key=_env("LANGSMITH_API_KEY"),
         langsmith_project=_env("LANGSMITH_PROJECT", "music-store-support-dev"),

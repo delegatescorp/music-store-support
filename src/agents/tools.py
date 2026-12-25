@@ -10,7 +10,7 @@ from typing import Annotated
 from langchain_core.tools import tool
 from langgraph.prebuilt import InjectedState
 
-from src.tools import invoices, music
+from src.tools import help_center, invoices, music
 from src.tools.envelope import envelope
 
 CustomerId = Annotated[int | None, InjectedState("customer_id")]
@@ -89,6 +89,15 @@ def get_invoice_line_items(invoice_id: int, customer_id: CustomerId) -> str:
     return invoices.get_invoice_line_items(invoice_id, customer_id)
 
 
+# --- Help center (store policies, retrieved from the help articles) ---
+@tool
+def search_help_center(query: str) -> str:
+    """Search the store's help articles: refunds and returns, file formats and quality, downloads and
+    devices, payment and prices, account and privacy, contacting support, gift cards. Pass the customer's
+    question in their own words. Returns the most relevant passages with their article and section."""
+    return help_center.search_help_center(query)
+
+
 MUSIC_TOOLS = [
     get_albums_by_artist,
     get_tracks_by_artist,
@@ -103,3 +112,4 @@ INVOICE_TOOLS = [
     get_support_rep_for_invoice,
     get_invoice_line_items,
 ]
+HELP_TOOLS = [search_help_center]

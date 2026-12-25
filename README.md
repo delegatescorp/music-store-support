@@ -4,10 +4,11 @@ A chat assistant for a digital music store, built on the [Chinook](https://githu
 
 - **Music Catalog agent:** songs, albums, artists and genres.
 - **Invoice agent:** the customer's own invoices, purchases, total spending and support representative.
+- **Help Center agent:** store policies such as refunds, file formats, downloads, payment, privacy and support hours, answered by **retrieval-augmented generation (RAG)** over the store's help articles, with **hybrid search** (ChromaDB vectors + BM25 keywords).
 
-Before the assistant answers anything, the customer must verify who they are with a Customer ID, email address or phone number. It remembers the music they say they like across conversations. Every fact in an answer comes from a parameterised database query.
+Before the assistant answers anything, the customer must verify who they are with a Customer ID, email address or phone number. It remembers the music they say they like across conversations. Every fact in an answer comes from a parameterised database query or a retrieved help-article passage.
 
-Built with LangGraph, LangChain, OpenAI (or Azure OpenAI), SQLAlchemy, Pydantic and Gradio on **Python 3.12**.
+Built with LangGraph, LangChain, OpenAI (or Azure OpenAI), ChromaDB, SQLAlchemy, Pydantic and Gradio on **Python 3.12**.
 
 ---
 
@@ -147,6 +148,12 @@ LLM_MAX_RETRIES=8
 | `LLM_TIMEOUT_SECONDS` | `30` | Time limit for one model call |
 | `LLM_MAX_TOKENS` | `4096` | Longest reply. For Claude this includes its thinking |
 | `LOG_PAYLOAD_MAX_CHARS` | `2000` | Longest input or output in one log line |
+| `EMBEDDING_PROVIDER` | `local` | Help-center embeddings: `local` (all-MiniLM-L6-v2 on this machine, no key) or `openai` (same endpoint and key as the chat model) |
+| `EMBEDDING_MODEL` | `text-embedding-3-small` | Used when `EMBEDDING_PROVIDER=openai`; on Azure, the embedding deployment's name |
+| `CHROMA_DIR` | `data/chroma` | Where the ChromaDB index is kept; rebuilt automatically when an article or the model changes |
+| `RAG_TOP_K` | `4` | Passages returned per search |
+| `RAG_MAX_DISTANCE` | `0.8` | Vector matches further than this (cosine distance) are ignored |
+| `RAG_KEYWORD_WEIGHT` / `RAG_VECTOR_WEIGHT` | `1.0` / `1.0` | Weight of each search in the fused ranking (0 turns one off) |
 | `LANGSMITH_TRACING` | `false` | Sends masked traces to LangSmith |
 | `LANGSMITH_API_KEY` | empty | Required when tracing is on |
 | `LANGSMITH_PROJECT` | `music-store-support-dev` | LangSmith project |
@@ -174,8 +181,11 @@ flowchart TD
     subgraph S [supervisor]
         SUP{Supervisor} -- music --> M[Music Catalog agent<br/>5 catalog tools]
         SUP -- account --> I[Invoice agent<br/>5 invoice tools]
+        SUP -- policies --> HA[Help Center agent<br/>hybrid RAG search]
+        HA -. search .-> KB[(ChromaDB vectors<br/>+ BM25 keywords)]
         M --> SUP
         I --> SUP
+        HA --> SUP
     end
     S --> C[create_memory]
     C --> END
@@ -186,7 +196,7 @@ flowchart TD
 | `verify_info` | Finds a Customer ID, email or phone in the latest message, looks it up, and writes `customer_id` to the graph state. **No other code ever reads an ID from what the customer typed.** | [src/graph/builder.py](src/graph/builder.py), [src/graph/verification.py](src/graph/verification.py) |
 | `human_input` | Pauses the graph with `interrupt()` until the customer replies, then resumes. | [src/graph/builder.py](src/graph/builder.py) |
 | `load_memory` | Loads the customer's saved preferences into state for the music agent's prompt. | [src/memory/store.py](src/memory/store.py) |
-| `supervisor` | Routes to the music agent, the invoice agent, both in turn, or neither (off-topic, greetings). Every handoff records a one-sentence reason. | [src/agents/supervisor.py](src/agents/supervisor.py) |
+| `supervisor` | Routes to the music, invoice or help center agent, several in turn, or none (off-topic, greetings). Every handoff records a one-sentence reason. | [src/agents/supervisor.py](src/agents/supervisor.py) |
 | `create_memory` | Picks out preferences the customer **stated** this turn and merges them into the saved profile. | [src/memory/](src/memory/) |
 
 ### Identity verification (human in the loop)
@@ -204,9 +214,30 @@ flowchart TD
 - Preferences are stored per customer under the namespace `("memory_profile", "<customer_id>")`. By default they're in a SQLite file, so they survive a restart.
 - In a new conversation, the music agent's prompt includes *"Known preferences: jazz, AC/DC"*, so it can tailor suggestions. Any catalog facts still come from a tool call.
 
+### Help-center search (RAG)
+
+Store policies aren't in the Chinook database, so they live in seven short help articles in [src/rag/docs/](src/rag/docs/): refunds and returns, file formats, downloads and devices, payment and pricing, account and privacy, contacting support, and gift cards. They are sample content written for this project and match the Chinook data (its five media types, 0.99 tracks and 1.99 videos).
+
+```mermaid
+flowchart LR
+    Q[Customer question] --> V[Vector search<br/>ChromaDB, cosine]
+    Q --> K[Keyword search<br/>BM25]
+    V --> F[Reciprocal Rank Fusion]
+    K --> F
+    F --> P[Top 4 passages<br/>article, section, text]
+    P --> A[Help Center agent<br/>answers only from them, names the source]
+```
+
+- **Indexing:** each article is split into one chunk per `##` section (31 chunks). Title and heading are indexed with the text, because they carry most of the meaning. The chunks are embedded and stored in a persistent ChromaDB collection in `CHROMA_DIR`. A fingerprint of the articles and the embedding model is stored with it, so the index is reused on restart and rebuilt only when an article or the model changes.
+- **Embedding model:** by default `all-MiniLM-L6-v2` runs locally through ChromaDB's ONNX build: no API key, no cost, and an 80 MB download on first use (baked into the Docker image). Set `EMBEDDING_PROVIDER=openai` to use an OpenAI or Azure OpenAI embedding model, such as `text-embedding-3-small`, on the same endpoint and key as the chat model.
+- **Hybrid search:** every question runs as a vector search (meaning: "money back" finds the refund article) and a BM25 keyword search (exact terms: "FLAC", "AAC", "PayPal"). Vector matches further than `RAG_MAX_DISTANCE` are dropped, so an unrelated question finds nothing rather than the "least bad" passage. The two rankings are merged with **Reciprocal Rank Fusion** (`score = Σ weight / (60 + rank)`): a passage found by both ranks highest, and the two score scales never need tuning against each other.
+- **Grounded answers:** the help agent's first action is always a search. It answers only from the passages, names the article it used (*Source: Refunds and returns*), and says when the articles don't cover something instead of guessing. The supervisor may not state any policy the help agent didn't give.
+- **Tracing:** in LangSmith each search is a `rag.retrieve` **retriever** run whose output is the passages as documents (text, article, section, which search found it, scores), with child runs `rag.vector_search`, `rag.keyword_search` and `rag.fusion`. So for any answer you can see exactly what it was based on.
+- **Failure:** if the index or model can't load, the app still starts and logs a warning, and the help agent says the articles can't be searched right now. Music and invoice questions keep working.
+
 ### Anti-hallucination safeguards
 
-- The **six grounding rules** from the brief appear in all three prompts ([src/agents/prompts.py](src/agents/prompts.py)), and a test checks this.
+- The **six grounding rules** from the brief appear in all four prompts ([src/agents/prompts.py](src/agents/prompts.py)), and a test checks this.
 - Every tool returns the same JSON format: `status` (`ok`, `not_found`, `invalid_input` or `error`), `total_count`, `returned_count`, `truncated`, `results` and `message`. The prompts say exactly what to do for each status.
 - **Totals come from SQL** (`SUM`) rather than from the model adding numbers up.
 - Large results are sampled. A genre sample takes one track per artist before taking a second, and the totals are quoted.
@@ -225,7 +256,7 @@ flowchart TD
 These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened where marked with *(...)*. Azure `gpt-4o` gives the same answers in slightly different words.
 
 > **Customer:** Hi, I'd like to see my invoices.
-> **Assistant:** Hi! I can help with our music catalog and with your account, invoices and purchases. Before we start, I need to verify your identity: please share your Customer ID, the email address on your account, or your phone number.
+> **Assistant:** Hi! I can help with our music catalog, store policies, and your account, invoices and purchases. Before we start, I need to verify your identity: please share your Customer ID, the email address on your account, or your phone number.
 > *(status: Waiting for verification)*
 >
 > **Customer:** My customer ID is 5
@@ -261,7 +292,7 @@ These replies are copied from a real run (`gpt-4o-mini`, 2026-12-20), shortened 
 pytest tests/ -v
 ```
 
-**194 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
+**225 tests, all offline.** They need no API key or network, except for downloading the Chinook file once. The agent and graph tests use scripted fake models, so they are fast and give the same result every time.
 
 | File | Tests | Covers |
 |---|---|---|
@@ -275,13 +306,14 @@ pytest tests/ -v
 | `test_memory.py` | 10 | Set-union merge, never removing preferences, case-insensitive duplicates, per-customer scope, survives a restart |
 | `test_ui.py` | 8 | Status messages, interrupt and resume in the UI, reset, separate sessions, friendly error |
 | `test_llm_fallback.py` | 15 | Retry count, fallback only on temporary errors, a whole turn answered by the fallback, provider order, the request Claude receives |
-| `test_tracing.py` | 12 | One trace per message, **masking of everything sent to LangSmith**, unreachable LangSmith, step log fields and shared IDs |
+| `test_tracing.py` | 13 | One trace per message, **masking of everything sent to LangSmith**, RAG retriever runs, unreachable LangSmith, step log fields and shared IDs |
+| `test_rag.py` | 30 | Chunking, BM25, **keyword-only and vector-only matches found by the hybrid search**, fusion order, unrelated questions find nothing, index reused and rebuilt only on change, tool envelope, routing to the help agent |
 | `test_masking.py` | 5 | Emails, phone numbers, card numbers and API keys masked in logs; IDs that embed a UUID left alone |
 
 **Live checks with the real model.** These are not part of pytest, and each costs a few cents:
 
 ```bash
-python scripts/eval_e2e.py --runs 3 --report docs/e2e_report.md     # scenarios E1-E20 + SQL safety
+python scripts/eval_e2e.py --runs 3 --report docs/e2e_report.md     # scenarios E1-E20, R1-R4 (RAG) + SQL safety
 python scripts/eval_routing.py --report docs/routing_report.md      # 18 labelled routing cases
 python scripts/eval_flow.py                                         # the brief's six reviewer scenarios
 python scripts/demo_trace.py                                        # tracing and forced-fallback demo
@@ -312,14 +344,15 @@ app.py                    Entry point: logging, database check, graph, Gradio UI
 src/
   config/settings.py      All settings from environment variables
   db/                     Chinook download + in-memory SQLite, query helper, customer lookups
-  tools/                  Music and invoice tool functions (JSON envelope, fuzzy matching)
-  agents/                 Prompts, LangChain tool wrappers, music/invoice agents, supervisor, handoffs
+  tools/                  Music, invoice and help-center tool functions (JSON envelope, fuzzy matching)
+  rag/                    Help articles (docs/), chunking, BM25, embeddings, ChromaDB index, hybrid search
+  agents/                 Prompts, LangChain tool wrappers, music/invoice/help agents, supervisor, handoffs
   llm/                    get_llm(): the only place model clients are created; retry and Claude fallback
   graph/                  State, verification, the parent graph, and send_message() for one turn
   memory/                 Preference schema, merge rule, store, extraction prompt
   observability/          JSON logging, step log, masking, LangSmith tracing
   ui/gradio_app.py        Chat page: sessions, interrupt/resume, reset, status
-tests/                    194 offline tests (scripted fake models in tests/fakes.py)
+tests/                    225 offline tests (scripted fake models in tests/fakes.py)
 scripts/                  Live evaluations, trace demo, Phase 1 checks, graph export
 docs/                     Decisions log, evaluation reports, graph diagram
 Dockerfile, .dockerignore, requirements.txt, .env.example
@@ -341,7 +374,8 @@ The full list, including every prompt change found by live testing, is in [docs/
 
 ## Limitations
 
-- **Read-only.** There are no refunds, account changes or human handoff. Those requests get a "contact our support team" answer.
+- **Read-only.** There are no refunds, account changes or human handoff. Those requests get a "contact our support team" answer. The help agent explains the refund policy but can't issue a refund.
+- **Sample help content.** The seven help articles were written for this project. The help agent is only as accurate as they are, and it says so when they don't cover a question.
 - **In-memory conversations.** Conversation state is kept in memory, so restarting the app ends open conversations (saved preferences stay). A multi-instance deployment would need a shared checkpointer, such as Postgres.
 - **Model variation.** Answers can vary slightly between runs. The routing and scenario evals are there to catch regressions after prompt changes.
 - **Phone matching is exact on digits.** A number typed without its country code won't match.

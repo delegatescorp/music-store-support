@@ -23,7 +23,7 @@ from src.observability.masking import mask_text
 
 log = logging.getLogger("trace")
 
-AGENT_TAGS = {"music_agent": "music", "invoice_agent": "invoice"}
+AGENT_TAGS = {"music_agent": "music", "invoice_agent": "invoice", "help_agent": "help"}
 INNER_NODES = ("agent", "tools")  # wrappers inside each agent; their model and tool calls are logged instead
 _RETRY_TAG = "retry:attempt:"
 

@@ -158,7 +158,7 @@ def test_conversation_recovers_after_a_failed_turn():
     from src.graph.builder import build_graph
     from tests.fakes import FailOnceModel
 
-    supervisor = build_supervisor(FailOnceModel(messages=iter([say("Back again.")])), scripted(), scripted())
+    supervisor = build_supervisor(FailOnceModel(messages=iter([say("Back again.")])), scripted(), scripted(), scripted())
     graph = build_graph(supervisor=supervisor.compile(name="supervisor"), identifier_extractor=regex_identifier_extractor,
                         preference_extractor=lambda texts: [], store=Store())
     tid = thread()
