@@ -319,7 +319,7 @@ python scripts/eval_flow.py                                         # the brief'
 python scripts/demo_trace.py                                        # tracing and forced-fallback demo
 ```
 
-Latest results: [docs/e2e_report.md](docs/e2e_report.md) (21/21 on Azure `gpt-4o`; 63/63 over 3 runs on `gpt-4o-mini`) and [docs/routing_report.md](docs/routing_report.md) (18/18 on `gpt-4o-mini`, run before the fallback and tracing extension was added).
+Latest results: [docs/e2e_report.md](docs/e2e_report.md) (25/25 on Azure `gpt-4o` with the help-center RAG; 21/21 before it; 63/63 over 3 runs on `gpt-4o-mini`) and [docs/routing_report.md](docs/routing_report.md) (18/18 on `gpt-4o-mini`, run before the fallback and tracing extension was added).
 
 **Clean-machine check (2026-12-23).** A fresh GitHub Codespace, with the settings given as Codespaces secrets and no `.env`: `pip install -r requirements.txt`, `pytest` (193 passed, before the masking test was added), `scripts/checks/check_llm.py` (passed on Azure `gpt-4o`), then `docker build` and `docker run` with a full verify-then-invoices conversation. Details in [docs/e2e_report.md](docs/e2e_report.md#clean-machine-check-2026-12-23).
 

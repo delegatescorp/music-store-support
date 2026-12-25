@@ -23,11 +23,14 @@ graph TD;
 	supervisor\3asupervisor(supervisor)
 	supervisor\3amusic_agent(music_agent)
 	supervisor\3ainvoice_agent(invoice_agent)
+	supervisor\3ahelp_agent(help_agent)
 	supervisor\3a__end__(<p>__end__</p>)
 	supervisor\3a__start__ --> supervisor\3asupervisor;
+	supervisor\3ahelp_agent --> supervisor\3asupervisor;
 	supervisor\3ainvoice_agent --> supervisor\3asupervisor;
 	supervisor\3amusic_agent --> supervisor\3asupervisor;
 	supervisor\3asupervisor -.-> supervisor\3a__end__;
+	supervisor\3asupervisor -.-> supervisor\3ahelp_agent;
 	supervisor\3asupervisor -.-> supervisor\3ainvoice_agent;
 	supervisor\3asupervisor -.-> supervisor\3amusic_agent;
 	end
